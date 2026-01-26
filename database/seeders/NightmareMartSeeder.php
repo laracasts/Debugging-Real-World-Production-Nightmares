@@ -44,6 +44,9 @@ class NightmareMartSeeder extends Seeder
         // Create orders (many for N+1 and memory testing)
         $this->createOrders();
 
+        // Create refunds
+        $this->createRefundOrders();
+
         $this->command->info('✅ NightmareMart seeding complete!');
     }
 
@@ -256,5 +259,22 @@ class NightmareMartSeeder extends Seeder
 
         $bar->finish();
         $this->command->newLine();
+    }
+
+    /**
+     * Create refund orders (5,000+ for Episode 3)
+     */
+    protected function createRefundOrders(): void
+    {
+        $regularUser = User::find(10);
+
+        $orders = Order::where('user_id', $regularUser->id)->where('status', 'completed')->take(3)->get();
+
+        // Simulate the bug - refund these orders as if a regular user did it
+        $orders->each(function($order) {
+            $order->status = 'refunded';
+            $order->updated_at = now();
+            $order->save();
+        });
     }
 }
