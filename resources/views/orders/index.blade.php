@@ -70,8 +70,7 @@
                                     View Details →
                                 </a>
                                 
-                                {{-- Episode 3 BUG: Refund button visible to all users! --}}
-                                @if($order->canBeRefunded())
+                                @if(auth()->user()->is_admin && $order->canBeRefunded())
                                     <form action="{{ route('orders.refund', $order) }}" method="POST" 
                                           onsubmit="return confirm('Are you sure you want to refund this order?')">
                                         @csrf
@@ -90,14 +89,6 @@
             <!-- Pagination -->
             <div class="mt-8">
                 {{ $orders->links() }}
-            </div>
-
-            <!-- Episode 3 Bug Notice -->
-            <div class="bg-yellow-900/30 border border-yellow-700/50 rounded-lg p-4 mt-6 text-sm">
-                <p class="text-yellow-300">
-                    <strong>🐛 Episode 3:</strong> The refund button is visible to all users, and the 
-                    route doesn't check if you're an admin!
-                </p>
             </div>
         @endif
     </div>

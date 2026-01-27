@@ -108,7 +108,7 @@
                             </button>
                         </form>
 
-                        @if($order->canBeRefunded())
+                        @if(auth()->user()->is_admin && $order->canBeRefunded())
                             <form action="{{ route('orders.refund', $order) }}" method="POST"
                                   onsubmit="return confirm('Are you sure you want to refund this order?')">
                                 @csrf
