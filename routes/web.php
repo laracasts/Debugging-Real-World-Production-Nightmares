@@ -70,7 +70,9 @@ Route::middleware('auth')->prefix('orders')->name('orders.')->group(function () 
     // ============================================
     // This route should have ->middleware('admin') but doesn't!
     // Any authenticated user can refund any order!
-    Route::post('/{order}/refund', [OrderController::class, 'refund'])->name('refund');
+    Route::post('/{order}/refund', [OrderController::class, 'refund'])
+        ->middleware(['admin'])    
+        ->name('refund');
     
     // CORRECT would be:
     // Route::post('/{order}/refund', [OrderController::class, 'refund'])
