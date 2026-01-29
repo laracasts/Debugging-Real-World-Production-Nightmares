@@ -145,10 +145,18 @@ class CartService
      */
     public function getCartTotal(): int
     {
+        $userId = auth()->id();
+
+        if ($userId) {
+            $cacheKey = "cart_total_user_{$userId}";
+        } else {
+            $cacheKey = "cart_total_guest_" . session()->getId();
+        }
+
         // ============================================
         // BUG: Global cache key - not scoped to user!
         // ============================================
-        return Cache::remember('cart_total', 3600, function () {
+        return Cache::remember($cacheKey, 3600, function () {
             $cart = $this->getCart();
             
             // Episode 8 BUG: Logging cart access
@@ -177,8 +185,15 @@ class CartService
      */
     protected function clearCartCache(): void
     {
+        $userId = auth()->id();
+
+        if ($userId) {
+            $cacheKey = "cart_total_user_{$userId}";
+        } else {
+            $cacheKey = "cart_total_guest_" . session()->getId();
+        }
         // BUG: Only clears global key, not user-specific
-        Cache::forget('cart_total');
+        Cache::forget($cacheKey);
         
         // CORRECT would be:
         // $userId = Auth::id() ?? 'guest_' . session()->getId();
