@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\InsufficientStockException;
 use App\Models\Cart;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -84,80 +85,85 @@ class CheckoutController extends Controller
             'request' => $request->all(), // BUG: Could include sensitive data
         ]);
 
-        // ============================================
-        // EPISODE 4 BUG: Race Condition!
-        // Check stock without locking - another request could
-        // modify stock between this check and the decrement
-        // ============================================
-        foreach ($cart->items as $item) {
-            $product = Product::find($item->product_id);
-            
-            // BUG: Non-atomic check
-            if ($product->stock_quantity < $item->quantity) {
-                return back()->with('error', 
-                    "Sorry, {$product->name} only has {$product->stock_quantity} in stock."
-                );
-            }
-        }
+        try {
+            $order = DB::transaction(function() use ($cart) {
+                $orderItems = [];
+                $subtotal = 0;
 
-        // ============================================
-        // EPISODE 1 BUG: Direct env() usage
-        // ============================================
-        $taxRate = config('shop.tax_rate');
-        
-        $subtotal = $cart->getSubtotal();
-        $tax = (int) round($subtotal * $taxRate);
-        $total = $subtotal + $tax;
+                // phase 1
+                foreach ($cart->item as $item) {
+                    $product = Product::where('id', $item->product_id)
+                        ->lockForUpdate()
+                        ->first();
 
-        // Create the order
-        $order = Order::create([
-            'user_id' => Auth::id(),
-            'order_number' => Order::generateOrderNumber(),
-            'subtotal' => $subtotal,
-            'tax' => $tax,
-            'total' => $total,
-            'status' => Order::STATUS_PENDING,
-            'placed_at' => now(),
-        ]);
+                    if ($product->stock_quantity < $item->quantity) {
+                        throw new InsufficientStockException(
+                            $product->name,
+                            $item->quantity,
+                            $product->stock_quantity
+                        );
+                    }
 
-        // Create order items and update inventory
-        foreach ($cart->items as $item) {
-            $product = Product::find($item->product_id);
-            
-            OrderItem::create([
-                'order_id' => $order->id,
-                'product_id' => $product->id,
-                'quantity' => $item->quantity,
-                'price' => $item->price_at_time,
-                'subtotal' => $item->price_at_time * $item->quantity,
+                    $itemSubtotal = $item->price_at_time * $item->quantity;
+                    $subtotal += $itemSubtotal;
+
+                    $orderItems[] = [
+                        'product' => $product,
+                        'quantity' => $item->quantity,
+                        'price' => $item->price_at_time,
+                        'subtotal' => $itemSubtotal,
+                    ];
+                }
+
+                // phase 2 create the order
+                $taxRate = config('shop.tax_rate');
+                $tax = (int) round($subtotal * $taxRate);
+
+                $order = Order::create([
+                    'user_id' => Auth::id(),
+                    'order_number' => Order::generateOrderNumber(),
+                    'subtotal' => $subtotal,
+                    'tax' => $tax,
+                    'total' => $subtotal + $tax,
+                    'status' => Order::STATUS_PENDING,
+                    'placed_at' => now(),
+                ]);
+
+                // phase 3
+                foreach ($orderItems as $item) {
+                    OrderItem::create([
+                        'order_id' => $order->id,
+                        'product_id' => $item['product']->id,
+                        'quantity' => $item['quantity'],
+                        'price' => $item['price'],
+                        'subtotal' => $item['subtotal'],
+                    ]);
+
+                    $item['product']->decrement('stock_quantity', $item['quantity']);
+                
+                    // Episode 8 BUG: Logging in a loop
+                    Log::info("Decreased stock for product {$product->id}", [
+                        'product' => $item['product']->name,
+                        'quantity_sold' => $item['quantity'],
+                        'new_stock' => $item['product']->stock_quantity,
+                    ]);
+                }
+
+                $cart->items()->delete();
+                return $order;
+            });
+
+            // Episode 8 BUG: More excessive logging
+            Log::info('Order completed', [
+                'order' => $order->toArray(),
+                'user' => Auth::user()->toArray(),
             ]);
 
-            // ============================================
-            // EPISODE 4 BUG: Non-atomic stock decrease
-            // Race condition: another checkout could happen between
-            // the check above and this decrement
-            // ============================================
-            $product->stock_quantity -= $item->quantity;
-            $product->save();
-
-            // Episode 8 BUG: Logging in a loop
-            Log::info("Decreased stock for product {$product->id}", [
-                'product' => $product->name,
-                'quantity_sold' => $item->quantity,
-                'new_stock' => $product->stock_quantity,
-            ]);
+            return redirect()->route('orders.show', $order)
+                ->with('success', 'Order placed successfully!');
+                
+        } catch (InsufficientStockException $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        // Clear the cart
-        $cart->items()->delete();
-
-        // Episode 8 BUG: More excessive logging
-        Log::info('Order completed', [
-            'order' => $order->toArray(),
-            'user' => Auth::user()->toArray(),
-        ]);
-
-        return redirect()->route('orders.show', $order)
-            ->with('success', 'Order placed successfully!');
     }
 }

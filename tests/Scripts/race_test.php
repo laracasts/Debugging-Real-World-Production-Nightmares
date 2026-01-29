@@ -43,7 +43,7 @@ $handles = [];
 foreach ($users as $i => $user) {
     $ch = curl_init();
     curl_setopt_array($ch, [
-        CURLOPT_URL => "{$baseUrl}/api/test-checkout",
+        CURLOPT_URL => "{$baseUrl}/api/test-checkout-fixed",
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => json_encode([
             'user_id' => $user->id,
