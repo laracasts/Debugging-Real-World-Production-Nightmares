@@ -43,42 +43,73 @@ class GenerateBulkReceiptsJob implements ShouldQueue
         // BUG 1: Loading ALL orders into memory at once
         // With 5,000+ orders, this alone can use 100MB+
         // ============================================
-        $orders = Order::with('items.product', 'user')->get();
+        $orders = Order::with('items.product', 'user')
+            ->chunk(500, function($orders) {
+                foreach ($orders as $order) {
+                // ============================================
+                // BUG 2: PDF generation creates memory pressure
+                // Each iteration adds memory that isn't released
+                // ============================================
+                $content = $this->generateReceiptContent($order);
 
-        Log::info("Loaded orders", [
-            'count' => $orders->count(),
-            'memory_after_load' => $this->formatBytes(memory_get_usage(true)),
-        ]);
+                // ============================================
+                // BUG 3: Storing content in variable keeps it in memory
+                // ============================================
+                $filename = "receipts/receipt-{$order->order_number}.html";
+                Storage::put($filename, $content);
 
-        foreach ($orders as $order) {
-            // ============================================
-            // BUG 2: PDF generation creates memory pressure
-            // Each iteration adds memory that isn't released
-            // ============================================
-            $content = $this->generateReceiptContent($order);
+                // ============================================
+                // BUG 4: Logging in loop adds memory pressure
+                // ============================================
+                Log::debug("Generated receipt", [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'memory' => $this->formatBytes(memory_get_usage(true)),
+                ]);
 
-            // ============================================
-            // BUG 3: Storing content in variable keeps it in memory
-            // ============================================
-            $filename = "receipts/receipt-{$order->order_number}.html";
-            Storage::put($filename, $content);
+                echo "Order {$order->id} - Memory: " . $this->formatBytes(memory_get_usage(true)) . "\n";
 
-            // ============================================
-            // BUG 4: Logging in loop adds memory pressure
-            // ============================================
-            Log::debug("Generated receipt", [
-                'order_id' => $order->id,
-                'order_number' => $order->order_number,
-                'memory' => $this->formatBytes(memory_get_usage(true)),
-            ]);
+                // ============================================
+                // BUG 5: $order object never explicitly released
+                // PHP's GC can't keep up with the allocation rate
+                // ============================================
+                }
+            });
+            // ->lazy(500)
+            // ->each(function($order) {
+            //     // ============================================
+            //     // BUG 2: PDF generation creates memory pressure
+            //     // Each iteration adds memory that isn't released
+            //     // ============================================
+            //     $content = $this->generateReceiptContent($order);
 
-            echo "Order {$order->id} - Memory: " . $this->formatBytes(memory_get_usage(true)) . "\n";
+            //     // ============================================
+            //     // BUG 3: Storing content in variable keeps it in memory
+            //     // ============================================
+            //     $filename = "receipts/receipt-{$order->order_number}.html";
+            //     Storage::put($filename, $content);
 
-            // ============================================
-            // BUG 5: $order object never explicitly released
-            // PHP's GC can't keep up with the allocation rate
-            // ============================================
-        }
+            //     // ============================================
+            //     // BUG 4: Logging in loop adds memory pressure
+            //     // ============================================
+            //     Log::debug("Generated receipt", [
+            //         'order_id' => $order->id,
+            //         'order_number' => $order->order_number,
+            //         'memory' => $this->formatBytes(memory_get_usage(true)),
+            //     ]);
+
+            //     echo "Order {$order->id} - Memory: " . $this->formatBytes(memory_get_usage(true)) . "\n";
+
+            //     // ============================================
+            //     // BUG 5: $order object never explicitly released
+            //     // PHP's GC can't keep up with the allocation rate
+            //     // ============================================
+            // });
+
+        // Log::info("Loaded orders", [
+        //     'count' => $orders->count(),
+        //     'memory_after_load' => $this->formatBytes(memory_get_usage(true)),
+        // ]);
 
         // This line is often never reached due to memory crash
         Log::info("Bulk receipt generation complete", [
