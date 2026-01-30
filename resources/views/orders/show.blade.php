@@ -82,8 +82,8 @@
                         <div>
                             <dt class="text-gray-500">Order Date</dt>
                             {{-- Episode 7 BUG: Shows UTC, not user timezone --}}
-                            <dd>{{ $order->placed_at->format('F j, Y \a\t g:i A') }}</dd>
-                            <dd class="text-xs text-gray-600">(UTC)</dd>
+                            <dd><x-datetime :date="$order->placed_at" /></dd>
+                            <dd class="text-xs text-gray-600"></dd>
                         </div>
                         <div>
                             <dt class="text-gray-500">Customer</dt>

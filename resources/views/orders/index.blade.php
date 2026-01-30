@@ -27,7 +27,8 @@
                             <div>
                                 <p class="text-sm text-gray-500">Placed</p>
                                 {{-- Episode 7 BUG: Not converting to user timezone! --}}
-                                <p>{{ $order->placed_at->format('M j, Y g:i A') }}</p>
+                                <p><x-datetime :date="$order->placed_at" /></p>
+                                
                             </div>
                             <div>
                                 <p class="text-sm text-gray-500">Total</p>
