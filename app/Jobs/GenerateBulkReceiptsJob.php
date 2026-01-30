@@ -72,6 +72,8 @@ class GenerateBulkReceiptsJob implements ShouldQueue
                 'memory' => $this->formatBytes(memory_get_usage(true)),
             ]);
 
+            echo "Order {$order->id} - Memory: " . $this->formatBytes(memory_get_usage(true)) . "\n";
+
             // ============================================
             // BUG 5: $order object never explicitly released
             // PHP's GC can't keep up with the allocation rate
