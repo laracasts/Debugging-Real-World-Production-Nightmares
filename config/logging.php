@@ -18,7 +18,7 @@ return [
     | 
     | This is intentionally set to 'single' to demonstrate the bug.
     */
-    'default' => env('LOG_CHANNEL', 'single'),
+    'default' => env('LOG_CHANNEL', 'daily'),
 
     /*
     |--------------------------------------------------------------------------

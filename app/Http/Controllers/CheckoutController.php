@@ -92,6 +92,12 @@ class CheckoutController extends Controller
             'request' => $request->all(), // BUG: Could include sensitive data
         ]);
 
+        Log::info('Checkout start', [
+            'user_id' => Auth::id(),
+            'cart_items_count' => $cart->items->count(),
+            'subtotal' => $cart->getSubtotal(),
+        ]);
+
         try {
             $order = DB::transaction(function() use ($cart) {
                 $orderItems = [];
