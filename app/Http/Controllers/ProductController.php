@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class ProductController extends Controller
 {
@@ -49,6 +50,13 @@ class ProductController extends Controller
             ->inRandomOrder()
             ->limit(4)
             ->get();
+
+            Log::debug("Product viewed", [
+                'product' => $product->toArray(),
+                'category' => $product->category?->toArray(),
+                'user' => auth()->user()?->toArray(),
+                'headers' => request()->headers->all(),
+            ]);
 
         return view('products.show', [
             'product' => $product,

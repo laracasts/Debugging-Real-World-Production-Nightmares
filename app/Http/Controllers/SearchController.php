@@ -36,6 +36,17 @@ class SearchController extends Controller
             'user_agent' => $request->userAgent(), // BUG: Logging user agent
         ]);
 
+        Log::debug("Search request details", [
+            'user' => auth()->user()?->toArray(),
+            'headers' => $request->headers->all(),
+            'session' => session()->all(),
+            'server' => [
+                'REQUEST_URI' => $_SERVER['REQUEST_URI'] ?? null,
+                'HTTP_HOST' => $_SERVER['HTTP_HOST'] ?? null,
+                'REMOTE_ADDR' => $_SERVER['REMOTE_ADDR'] ?? null,
+            ],
+        ]);
+
         // ============================================
         // EPISODE 9 BUG: Performance Nightmare!
         // ============================================
@@ -51,10 +62,26 @@ class SearchController extends Controller
             ->get();
 
         // Episode 8 BUG: Logging in response
+        Log::debug("Search results full dump", [
+            'query' => $query,
+            'products' => $products->map(fn($p) => [
+                'product' => $p->toArray(),
+                'category' => $p->category?->toArray(),
+            ])->toArray(),
+        ]);
+
+        // BUG: Logging full request data
+        Log::debug("Search request details", [
+            'user' => auth()->user()?->toArray(),
+            'headers' => $request->headers->all(),
+            'session' => session()->all(),
+        ]);
+
+        // After getting $products, replace the existing Log::debug with:
         Log::debug("Search results", [
             'query' => $query,
             'result_count' => $products->count(),
-            'products' => $products->pluck('id')->toArray(), // BUG: Logging all IDs
+            'products' => $products->toArray(), // Full product data, not just IDs
         ]);
 
         return view('search.index', [

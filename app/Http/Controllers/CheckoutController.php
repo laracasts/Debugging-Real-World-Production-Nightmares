@@ -54,6 +54,13 @@ class CheckoutController extends Controller
         $tax = (int) round($subtotal * $taxRate);
         $total = $subtotal + $tax;
 
+        Log::debug("Checkout page loaded", [
+            'user' => Auth::user()->toArray(),
+            'cart' => $cart->toArray(),
+            'cart_items' => $cart->items->load('product')->toArray(),
+            'session' => session()->all(),
+        ]);
+
         return view('checkout.index', [
             'cart' => $cart,
             'subtotal' => $subtotal,
