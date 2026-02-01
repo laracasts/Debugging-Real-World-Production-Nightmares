@@ -144,7 +144,7 @@ class NightmareMartSeeder extends Seeder
     {
         $this->command->info('Creating products (this may take a minute)...');
 
-        $productCount = 10000;
+        $productCount = 40000;
         $bar = $this->command->getOutput()->createProgressBar($productCount);
 
         // Create products in batches
