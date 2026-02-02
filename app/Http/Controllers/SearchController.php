@@ -50,16 +50,28 @@ class SearchController extends Controller
         // ============================================
         // EPISODE 9 BUG: Performance Nightmare!
         // ============================================
+
+        if (strlen($query) < 3) {
+            return back()->with('error', 'Search term must be at least 3 characters.');
+        }
+
+        $page = $request->input('page');
+        $cacheKey = "search:{$query}:page:{$page}";
+
+        $products = Cache::remember($cacheKey, 300, function() use ($query) {
+            return Product::where('name', 'LIKE', "%{$query}%")
+                // BUG 2: Also searching description with double wildcard
+                ->orWhere('description', 'LIKE', "%{$query}%")
+                // BUG 3: Eager loading explosion - loads ALL related data
+                ->with('category')
+                // BUG 4: No limit! Could return 10,000+ products
+                ->limit(100)
+                ->paginate(20);
+        });
         
         // BUG 1: LIKE with wildcards on BOTH sides - can't use index!
         // This does a full table scan on every search
-        $products = Product::where('name', 'LIKE', "%{$query}%")
-            // BUG 2: Also searching description with double wildcard
-            ->orWhere('description', 'LIKE', "%{$query}%")
-            // BUG 3: Eager loading explosion - loads ALL related data
-            ->with('category')
-            // BUG 4: No limit! Could return 10,000+ products
-            ->get();
+        
 
         // Episode 8 BUG: Logging in response
         Log::debug("Search results full dump", [
