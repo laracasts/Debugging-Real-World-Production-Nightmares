@@ -17,67 +17,45 @@ use Illuminate\Support\Facades\Log;
 class OrderCalculator
 {
     /**
-     * Calculate order totals - BUGGY VERSION
+     * BUGGY VERSION - Uses floor() for tax
      * 
-     * ============================================
-     * EPISODE 10 BUG: Floating-point arithmetic
-     * ============================================
-     * 
-     * This uses floats for money calculations, which can
-     * cause rounding errors that compound over time.
+     * This simulates inconsistent rounding that creeps into codebases
+     * when different developers (or the same developer on different days)
+     * make different choices about how to round.
      */
     public function calculateBuggy(array $items, float $taxRate = 0.08): array
     {
-        // BUG: Using float for subtotal
-        $subtotal = 0.0;
+        $subtotalCents = 0;
 
         foreach ($items as $item) {
-            // BUG: Float multiplication
-            $itemTotal = ($item['price'] / 100) * $item['quantity'];
-            $subtotal += $itemTotal;
-            
-            // Episode 8 BUG: Logging in loop
-            Log::debug("Processing item", [
-                'product_id' => $item['product_id'],
-                'price' => $item['price'],
-                'quantity' => $item['quantity'],
-                'item_total' => $itemTotal,
-            ]);
+            $subtotalCents += $item['price'] * $item['quantity'];
         }
 
-        // BUG: Float tax calculation
-        $tax = $subtotal * $taxRate;
+        // BUG: Using floor() instead of round()
+        // This always rounds DOWN, losing up to 1 cent per order
+        $taxCents = (int) floor($subtotalCents * $taxRate);
         
-        // BUG: Inconsistent rounding
-        $total = round($subtotal + $tax, 2);
+        $totalCents = $subtotalCents + $taxCents;
 
-        // Convert back to cents (introduces more float errors!)
         return [
-            'subtotal' => (int) round($subtotal * 100),
-            'tax' => (int) round($tax * 100),
-            'total' => (int) round($total * 100),
+            'subtotal' => $subtotalCents,
+            'tax' => $taxCents,
+            'total' => $totalCents,
         ];
     }
 
     /**
-     * Calculate order totals - CORRECT VERSION
-     * 
-     * This version works entirely in cents (integers)
-     * and only rounds once at the very end.
+     * CORRECT VERSION - Uses round() consistently
      */
     public function calculate(array $items, float $taxRate = 0.08): array
     {
-        // Work in cents throughout
         $subtotalCents = 0;
 
         foreach ($items as $item) {
-            // Integer math - no floating point issues
-            $itemTotal = $item['price'] * $item['quantity']; // Both in cents
-            $subtotalCents += $itemTotal;
+            $subtotalCents += $item['price'] * $item['quantity'];
         }
 
-        // Calculate tax in cents with single round
-        // (subtotal * rate) with rounding
+        // CORRECT: Use round() for proper rounding
         $taxCents = (int) round($subtotalCents * $taxRate);
         
         $totalCents = $subtotalCents + $taxCents;
@@ -90,9 +68,7 @@ class OrderCalculator
     }
 
     /**
-     * Verify order totals match
-     * 
-     * Used for reconciliation and debugging
+     * Verify an existing order against correct calculation
      */
     public function verifyOrder(Order $order): array
     {
