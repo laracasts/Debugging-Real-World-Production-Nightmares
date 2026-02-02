@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\ValueObjects\Money;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -25,22 +26,35 @@ class OrderCalculator
      */
     public function calculateBuggy(array $items, float $taxRate = 0.08): array
     {
-        $subtotalCents = 0;
+
+        $subtotalCents = Money::zero();
 
         foreach ($items as $item) {
-            $subtotalCents += $item['price'] * $item['quantity'];
+            $itemPrice = Money::fromCents($item['price']);
+            $itemTotal = $itemPrice->multiply($item['quantity']);
+            $subtotalCents = $subtotalCents->add($itemTotal);
         }
 
-        // BUG: Using floor() instead of round()
-        // This always rounds DOWN, losing up to 1 cent per order
-        $taxCents = (int) floor($subtotalCents * $taxRate);
+        $taxCents = $subtotalCents->percentage(.08);
+        $totalCents = $subtotalCents->add($taxCents);
+
+
+        // $subtotalCents = 0;
+
+        // foreach ($items as $item) {
+        //     $subtotalCents += $item['price'] * $item['quantity'];
+        // }
+
+        // // BUG: Using floor() instead of round()
+        // // This always rounds DOWN, losing up to 1 cent per order
+        // $taxCents = (int) floor($subtotalCents * $taxRate);
         
-        $totalCents = $subtotalCents + $taxCents;
+        // $totalCents = $subtotalCents + $taxCents;
 
         return [
-            'subtotal' => $subtotalCents,
-            'tax' => $taxCents,
-            'total' => $totalCents,
+            'subtotal' => $subtotalCents->getCents(),
+            'tax' => $taxCents->getCents(),
+            'total' => $totalCents->getCents(),
         ];
     }
 
